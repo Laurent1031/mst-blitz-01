@@ -1,0 +1,107 @@
+"""Minimum spanning tree weight, exact, fast.
+
+Reads the only file in /input (<id>.in), writes /output/<id>.out:
+the MST total weight, or -1 when the graph is disconnected (n == 1 -> 0).
+
+Method: Kruskal over edges packed into single integers
+    key = (w << 32) | (u << 16) | v        (n <= 50000 < 2**16, w < 2**62)
+so one built-in sort of plain ints orders edges by weight (ties by
+endpoints, which is harmless). Union-find with union by size and
+path halving, inlined; the scan stops as soon as n - 1 edges are taken.
+Weights and the total stay exact Python integers throughout (the answer
+can exceed 2**63).
+
+Parsing is the hot spot at 100k edges, so the input bytes are turned
+into a JSON integer list (separators translated to commas, in C) and
+parsed by the standard library's C JSON scanner (_json, the accelerator
+behind json.loads) instead of splitting into ~300k byte tokens and
+converting each in Python. The input format is guaranteed plain decimal
+integers separated by single spaces and LF, which makes this exact.
+If the C scanner is unavailable, fall back to map(int, data.split()).
+"""
+import os
+
+try:
+    from _json import make_scanner as _make_scanner
+except ImportError:  # pragma: no cover - CPython always ships _json
+    _make_scanner = None
+
+_SEP_TO_COMMA = bytes.maketrans(b" \n", b",,")
+
+
+class _ScannerContext:
+    """Attributes the C JSON scanner reads from its context object."""
+
+    object_hook = None
+    object_pairs_hook = None
+    parse_int = int
+    parse_float = float
+    parse_constant = float
+    strict = True
+    memo = {}
+
+
+def _parse(data):
+    if _make_scanner is not None:
+        scan = _make_scanner(_ScannerContext())
+        # Trailing separator became a comma; the appended 0 completes the
+        # list and is dropped by the zip truncation in main().
+        return scan("[" + data.translate(_SEP_TO_COMMA).decode("ascii") + "0]", 0)[0]
+    return list(map(int, data.split()))
+
+
+def main():
+    name = os.listdir("/input")[0]
+    with open("/input/" + name, "rb") as f:
+        data = f.read()
+    nums = _parse(data)
+    n = nums[0]
+
+    if n == 1:
+        answer = 0
+    else:
+        edges = [
+            (w << 32) | (u << 16) | v
+            for u, v, w in zip(nums[2::3], nums[3::3], nums[4::3])
+        ]
+        edges.sort()
+        parent = list(range(n))
+        size = [1] * n
+        need = n - 1
+        taken = 0
+        total = 0
+        for e in edges:
+            u = (e >> 16) & 65535
+            v = e & 65535
+            ru = parent[u]
+            rv = parent[v]
+            # Same direct parent (covers loops u == v and both endpoints
+            # already hanging off one root) => same component, skip the
+            # find walks entirely. Most rejected edges die here.
+            if ru == rv:
+                continue
+            while parent[ru] != ru:
+                parent[ru] = parent[parent[ru]]
+                ru = parent[ru]
+            while parent[rv] != rv:
+                parent[rv] = parent[parent[rv]]
+                rv = parent[rv]
+            if ru == rv:
+                continue
+            if size[ru] < size[rv]:
+                ru, rv = rv, ru
+            parent[rv] = ru
+            size[ru] += size[rv]
+            total += e >> 32
+            taken += 1
+            if taken == need:
+                break
+        answer = total if taken == need else -1
+
+    out_name = name[:-3] + ".out" if name.endswith(".in") else name + ".out"
+    with open("/output/" + out_name, "w") as f:
+        f.write(str(answer) + "\n")
+
+
+if __name__ == "__main__":
+    main()
