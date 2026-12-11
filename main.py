@@ -56,15 +56,25 @@ def main():
         data = f.read()
     nums = _parse(data)
     n = nums[0]
+    m = nums[1]
 
     if n == 1:
         answer = 0
+    elif m < n - 1:
+        # Too few edges to span n vertices: disconnected for sure,
+        # so skip packing and sorting altogether.
+        answer = -1
     else:
         edges = [
             (w << 32) | (u << 16) | v
             for u, v, w in zip(nums[2::3], nums[3::3], nums[4::3])
         ]
-        edges.sort()
+        # With exactly n - 1 edges there is at most one spanning tree:
+        # if the edges are acyclic they are that tree (sum is the MST
+        # weight), and any cycle or loop leaves the graph disconnected.
+        # Either way the union-find scan below decides without sorting.
+        if m > n - 1:
+            edges.sort()
         parent = list(range(n))
         size = [1] * n
         need = n - 1
@@ -80,12 +90,24 @@ def main():
             # find walks entirely. Most rejected edges die here.
             if ru == rv:
                 continue
-            while parent[ru] != ru:
-                parent[ru] = parent[parent[ru]]
-                ru = parent[ru]
-            while parent[rv] != rv:
-                parent[rv] = parent[parent[rv]]
-                rv = parent[rv]
+            # Path halving with one parent lookup per step: p is the
+            # parent, gp the grandparent ru is re-pointed to. (The
+            # direct-parent case ru == root costs the same one lookup
+            # as a plain while-condition check.)
+            while True:
+                p = parent[ru]
+                if p == ru:
+                    break
+                gp = parent[p]
+                parent[ru] = gp
+                ru = gp
+            while True:
+                p = parent[rv]
+                if p == rv:
+                    break
+                gp = parent[p]
+                parent[rv] = gp
+                rv = gp
             if ru == rv:
                 continue
             if size[ru] < size[rv]:

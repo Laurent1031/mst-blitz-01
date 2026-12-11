@@ -46,8 +46,18 @@ find walk:
   tree edges are the lightest (chain, star, zeros-and-giants) never
   touch the heavy tail of the sorted list.
 
-Disconnected graphs are detected by exhaustion (`taken < n - 1` after
-the full scan) and answer -1; `n == 1` answers 0. Weights and the
+Two edge-count shortcuts run before/instead of the sort: `m < n - 1`
+cannot span `n` vertices, so it answers -1 without packing or
+sorting; `m == n - 1` admits at most one spanning tree, so the scan
+runs unsorted — acyclic edges are that tree and their sum is the MST
+weight, while any cycle or loop leaves `taken < n - 1` and answers
+-1. The find walks use single-lookup path halving (parent and
+grandparent fetched once per step instead of re-indexing
+`parent[parent[ru]]`).
+
+Disconnected graphs are otherwise detected by exhaustion
+(`taken < n - 1` after the full scan) and answer -1; `n == 1`
+answers 0. Weights and the
 total are exact Python integers end to end — no float anywhere — so
 answers past 2**63 and weights in the 2**53..2**54 band stay exact.
 
