@@ -77,20 +77,25 @@ def main():
         us = nums[2::3]
         vs = nums[3::3]
         ws = nums[4::3]
-        idx = list(range(m))
         # With exactly n - 1 edges there is at most one spanning tree:
         # if the edges are acyclic they are that tree (sum is the MST
         # weight), and any cycle or loop leaves the graph disconnected.
-        # Either way the union-find scan below decides without sorting.
+        # Either way the union-find scan below decides without sorting,
+        # so iterate the range directly instead of materialising it.
         if m > n - 1:
+            idx = list(range(m))
             idx.sort(key=ws.__getitem__)
+        else:
+            idx = range(m)
         parent = list(range(n))
         need = n - 1
         total = 0
         answer = -1
         for i in idx:
-            ru = parent[us[i]]
-            rv = parent[vs[i]]
+            u = us[i]
+            v = vs[i]
+            ru = parent[u]
+            rv = parent[v]
             # Same direct parent (covers loops u == v and both endpoints
             # already hanging off one root) => same component, skip the
             # find walks entirely. Most rejected edges die here.
@@ -102,6 +107,14 @@ def main():
             while parent[rv] != rv:
                 parent[rv] = parent[parent[rv]]
                 rv = parent[rv]
+            # Repoint the endpoints themselves at their roots (the
+            # halving above only compresses nodes above them). This
+            # makes the direct-parent test at the top hit far more
+            # often on later edges; locally ~5% off the eight shapes.
+            # Safe before the union below: if a root is then attached
+            # under the other, the endpoint still reaches it via ru/rv.
+            parent[u] = ru
+            parent[v] = rv
             if ru == rv:
                 continue
             # Root of a component is its minimum label: attach the
